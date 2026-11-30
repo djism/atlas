@@ -177,6 +177,10 @@
   (about 2.6 % of each scan). `atlas_kitti export-replay` has `min_range`
   (default 3 m); replay data regenerated (poses and per-frame numbers
   unchanged). frames.json has `mapMinRange`.
+- CI: macOS moved to its own weekly workflow (`macos.yml`, pinned to
+  `macos-15`). Twice (2026-11-24 and 2026-11-30) the macOS job got no runner
+  for `macos-latest` and was cancelled before any code ran, failing the main
+  check; "C++ build and tests" is now Linux only, with 20-minute timeouts.
 
 ## 0.1.0 — 2026-11-04
 

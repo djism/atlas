@@ -149,7 +149,8 @@ has a shareable link. See [sandbox](docs/sandbox.md) to build and run it.
 | `web/` | React + TypeScript + Vite site (Three.js rendering, engine in a Web Worker) |
 | `docs/progress.md` | Daily milestones, validation, and next learning task |
 | `docs/roadmap.md` | Phases, done criteria, target architecture, product quality bar |
-| `.github/workflows/ci.yml` | Linux/macOS C++ build and test workflow (not the web build) |
+| `.github/workflows/ci.yml` | C++ build and tests plus the evaluation tests, Linux, every push (not the web build) |
+| `.github/workflows/macos.yml` | The same C++ build and tests on macOS 15, weekly and on demand |
 | `CHANGELOG.md` | Versioned milestone history |
 
 ## Conventions and limits
@@ -175,7 +176,7 @@ ICP convergence and failure cases, partial overlap, distance gating, ambiguity
 detection, ray-cast hits and occlusion, normals, point-to-line ICP, tracking,
 hallway degeneracy, planning, occupancy mapping, scan-to-map localization,
 translation observability, the experiment harness, and invalid inputs.
-CI is configured for Linux/macOS; a successful local run does not imply remote CI has run.
+CI runs Linux on every push and macOS weekly; a successful local run does not imply remote CI has run.
 
 ## Versioning and daily workflow
 
