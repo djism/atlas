@@ -187,3 +187,60 @@ test("exact replay: the same link gives the same run, even on a 3x slower CPU", 
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   expect(slow).toEqual(normal); // every pose of every scan, bit for bit
 });
+
+test("lane editor: the example's planted mistakes are found, fixed by dragging, undone, and new shapes checked", async ({ page }) => {
+  type P = { x: number; y: number };
+  type Lanes = { pageXY: (p: P) => P; shapes: () => { name: string; points: P[] }[] };
+  const at = (p: P) => page.evaluate((q) => (window as unknown as { __atlasLanes: Lanes }).__atlasLanes.pageXY(q), p);
+  const shape = (name: string) => page.evaluate((n) => (window as unknown as { __atlasLanes: Lanes }).__atlasLanes.shapes().find((s) => s.name === n)!, name);
+  const issue = (code: string) => page.locator(`.le-issue[data-code="${code}"]`);
+
+  await page.goto("./replay/?seq=07&frame=300&edit=1&trace=1");
+  await expect(page.getByTestId("le-summary")).toContainText("error", { timeout: 30_000 });
+  for (const code of ["areas-overlap", "lanes-overlap", "lane-gap"]) await expect(issue(code).first()).toBeVisible();
+  await expect(page.getByTestId("le-shapes").locator("li")).toHaveCount(5);
+  await expect(page).toHaveURL(/edit=1/);
+
+  // Fix the broken connection: zoom in on it, then drag Lane 3's first point onto Lane 1's last.
+  await issue("lane-gap").click();
+  const view = page.locator(".rp-canvas canvas");
+  const box = (await view.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, -400); await page.waitForTimeout(100); }
+  await page.waitForTimeout(500);
+  const from = await at((await shape("Lane 3")).points[0]);
+  const to = await at((await shape("Lane 1")).points.at(-1)!);
+  expect(Math.hypot(from.x - to.x, from.y - to.y)).toBeGreaterThan(14); // far enough apart on screen to grab the right one
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x + 3, to.y + 2, { steps: 8 }); // near is enough: the end snaps onto Lane 1's
+  await page.mouse.up();
+  await expect(issue("lane-gap")).toHaveCount(0);
+  expect((await shape("Lane 3")).points[0]).toEqual((await shape("Lane 1")).points.at(-1));
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(issue("lane-gap")).toHaveCount(1);
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(issue("lane-gap")).toHaveCount(0);
+
+  // Draw a new lane (three clicks, Enter) and an area that crosses itself.
+  await page.getByRole("button", { name: "Draw lane" }).click();
+  const x0 = box.x + box.width * 0.2, y0 = box.y + box.height * 0.75;
+  for (const [dx, dy] of [[0, 0], [60, -10], [120, -10]]) await page.mouse.click(x0 + dx, y0 + dy);
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("le-shapes").locator("li")).toHaveCount(6);
+  await page.getByRole("button", { name: "Draw area" }).click();
+  const x1 = box.x + box.width * 0.75, y1 = box.y + box.height * 0.55;
+  for (const [dx, dy] of [[0, 0], [70, 70], [70, 0], [0, 70]]) await page.mouse.click(x1 + dx, y1 + dy);
+  await page.keyboard.press("Enter");
+  await expect(issue("self-intersection")).toHaveCount(1);
+  await expect(page.getByTestId("le-shapes").locator("li")).toHaveCount(7);
+
+  // Saved in this browser: still there after a reload. Leaving the editor brings the cameras back.
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(page.getByTestId("le-shapes").locator("li")).toHaveCount(7, { timeout: 30_000 });
+  await page.getByRole("button", { name: "Done editing" }).click();
+  await expect(page.getByRole("button", { name: "Chase", exact: true })).toBeVisible();
+  await expect(page).not.toHaveURL(/edit=1/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

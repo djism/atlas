@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { color } from "../field/palette";
+import type { Vec2 } from "../lib/lanes";
 import { scanPoints, type ReplayFrames } from "../lib/replay";
+import { LaneLayer, type LaneScene } from "./LaneLayer";
 
 export type CameraMode = "chase" | "top" | "orbit";
 export interface Layers { map: boolean; scan: boolean; truth: boolean; kiss: boolean }
@@ -30,6 +32,9 @@ export class ReplayView {
   private mode: CameraMode = "chase";
   private layers: Layers = { map: true, scan: true, truth: true, kiss: false };
   private snap = true; // jump the camera (no easing) on the next frame
+  private editing = false;
+  private editPlaneZ = -1.73; // ground height clicks are projected onto while editing (data frame)
+  private readonly lanes = new LaneLayer();
   private raf = 0;
   private readonly observer: ResizeObserver;
 
@@ -50,6 +55,7 @@ export class ReplayView {
     this.root.add(this.car);
     this.trueDot = new THREE.Mesh(new THREE.CircleGeometry(0.6, 32), new THREE.MeshBasicMaterial({ color: color.ink, side: THREE.DoubleSide }));
     this.root.add(this.trueDot);
+    this.root.add(this.lanes.group);
 
     this.controls = new OrbitControls(this.camera, R.domElement);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.1, enabled: false, maxDistance: 600 });
@@ -129,6 +135,90 @@ export class ReplayView {
     this.snap = true;
   }
 
+  /**
+   * Editing: a top-down camera (+y of scan 0 up the screen) that pans with a drag and zooms with the wheel or a pinch, and never
+   * rotates (so clicks land where they look like they land).
+   */
+  setEditing(on: boolean): void {
+    if (on === this.editing) return;
+    this.editing = on;
+    const c = this.controls;
+    if (on) {
+      const p = this.frames ? this.frames.atlasPose[this.frame] : null;
+      const at = p ? new THREE.Vector3(p[3], p[7], p[11] - 1.73) : new THREE.Vector3(0, 0, -1.73);
+      this.editPlaneZ = at.z;
+      const target = this.root.localToWorld(at.clone());
+      c.target.copy(target);
+      this.camera.position.copy(this.root.localToWorld(at.clone().add(new THREE.Vector3(0, 0, 90))));
+      this.camera.up.copy(this.root.localToWorld(new THREE.Vector3(0, 1, 0)).sub(this.root.localToWorld(new THREE.Vector3())).normalize());
+      this.camera.lookAt(target);
+      Object.assign(c, { enabled: true, enableRotate: false, screenSpacePanning: true, minDistance: 8, maxDistance: 600 });
+      c.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+      c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    } else {
+      Object.assign(c, { enabled: this.mode === "orbit", enableRotate: true, minDistance: 0, maxDistance: 600 });
+      c.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+      c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+      this.camera.up.set(0, 1, 0);
+      this.snap = true;
+    }
+  }
+
+  /** Lets the editor hold the camera still while a handle is dragged. */
+  setPanEnabled(on: boolean): void {
+    if (this.editing) this.controls.enabled = on;
+  }
+
+  setLanes(scene: LaneScene, ground: (x: number, y: number) => number): void {
+    this.lanes.setGround(ground);
+    this.lanes.update(scene);
+  }
+
+  /** The ground point under a screen position (data frame, meters), or null. */
+  pick(clientX: number, clientY: number): Vec2 | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const toData = this.root.matrixWorld.clone().invert();
+    const o = ray.ray.origin.clone().applyMatrix4(toData);
+    const d = ray.ray.direction.clone().transformDirection(toData);
+    if (Math.abs(d.z) < 1e-9) return null;
+    const t = (this.editPlaneZ - o.z) / d.z;
+    return t > 0 ? { x: o.x + d.x * t, y: o.y + d.y * t } : null;
+  }
+
+  /** Screen position (CSS pixels from the canvas's top-left) of a ground point. */
+  toScreen(p: Vec2): { x: number; y: number } {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = this.root.localToWorld(new THREE.Vector3(p.x, p.y, this.editPlaneZ)).project(this.camera);
+    return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height };
+  }
+
+  /** Meters on the ground per screen pixel at the view's center (for pixel-sized tolerances). */
+  metersPerPixel(): number {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const a = this.pick(r.left + r.width / 2, r.top + r.height / 2), b = this.pick(r.left + r.width / 2 + 10, r.top + r.height / 2);
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) / 10 : 0.1;
+  }
+
+  /**
+   * Slides the editing camera so a ground point is in the middle; with
+   * `span` (meters), also raises or lowers it so that much ground fits.
+   */
+  centerOn(p: Vec2, span?: number): void {
+    if (!this.editing) return;
+    const target = this.root.localToWorld(new THREE.Vector3(p.x, p.y, this.editPlaneZ));
+    const offset = this.camera.position.clone().sub(this.controls.target);
+    if (span !== undefined) {
+      const visible = 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(1, this.camera.aspect);
+      offset.setLength(Math.min(500, Math.max(20, (1.15 * span) / visible)));
+    }
+    this.controls.target.copy(target);
+    this.camera.position.copy(target).add(offset);
+  }
+
   setLayers(layers: Layers): void {
     this.layers = layers;
     this.applyLayers();
@@ -138,6 +228,7 @@ export class ReplayView {
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
     this.controls.dispose();
+    this.lanes.dispose();
     this.clearDrive();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -180,7 +271,9 @@ export class ReplayView {
   }
 
   private render(): void {
-    if (this.frames && this.mode !== "orbit") {
+    if (this.editing) {
+      this.controls.update();
+    } else if (this.frames && this.mode !== "orbit") {
       const pose = this.poseMatrix(this.frame);
       const toWorld = (x: number, y: number, z: number) => this.root.localToWorld(new THREE.Vector3(x, y, z).applyMatrix4(pose));
       let eye: THREE.Vector3, target: THREE.Vector3;

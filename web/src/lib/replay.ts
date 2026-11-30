@@ -13,6 +13,7 @@ export interface ReplayFrames {
   mapPoints: number;
   mapVoxel: number;
   mapRange: number;
+  mapMinRange?: number; // points nearer the sensor than this (the car's own roof and hood) are left out
   time: number[];
   atlasPose: number[][]; // row-major 3x4 [R | t], Velodyne frame of scan 0
   truthPos: number[][];
@@ -61,16 +62,16 @@ export function checkReplay(f: ReplayFrames, mapBytes: number, scanBytes: number
 
 export const clampFrame = (frame: number, frames: number) => Math.min(frames - 1, Math.max(0, Math.round(frame)));
 
-/** ?seq=07&frame=476 -> state; anything invalid falls back to the defaults. */
-export function parseReplayQuery(search: string): { seq: Seq; frame: number | null } {
+/** ?seq=07&frame=476[&edit=1] -> state; anything invalid falls back to the defaults. */
+export function parseReplayQuery(search: string): { seq: Seq; frame: number | null; edit: boolean } {
   const q = new URLSearchParams(search);
   const seq = SEQUENCES.includes(q.get("seq") as Seq) ? (q.get("seq") as Seq) : "07";
   const raw = q.get("frame");
   const frame = raw !== null && /^\d{1,5}$/.test(raw) ? Number(raw) : null;
-  return { seq, frame };
+  return { seq, frame, edit: q.get("edit") === "1" };
 }
 
-export const replayQuery = (seq: Seq, frame: number) => `?seq=${seq}&frame=${frame}`;
+export const replayQuery = (seq: Seq, frame: number, edit = false) => `?seq=${seq}&frame=${frame}${edit ? "&edit=1" : ""}`;
 
 /**
  * SVG polyline points for a per-frame series on a `width` x `height` chart,

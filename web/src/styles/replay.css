@@ -105,6 +105,77 @@
 .rp-axis { display: flex; justify-content: space-between; font: 500 11px/1 var(--font-mono); color: var(--dim); }
 .rp-foot { margin: 6px 0 0; max-width: 120ch; font: 400 13px/1.55 var(--font-body); color: var(--dim); }
 
+/* lane editor (shapes are ink; problems use the semantic red and amber; blue stays the sensor's) */
+.rp-top-right { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s-2); }
+.le-toggle {
+  min-height: 40px; padding: 0 16px; border-radius: var(--r-pill); border: 0; cursor: pointer;
+  background: var(--paper); color: var(--ink); box-shadow: var(--shadow-float); font: 600 13px/1 var(--font-body);
+}
+.le-toggle.is-on { background: var(--ink); color: var(--paper); }
+.le-toggle:focus-visible, .le-issue:focus-visible, .le-shape:focus-visible, .le-x:focus-visible, .le-actions button:focus-visible {
+  outline: 2px solid var(--signal); outline-offset: 2px;
+}
+.le-tools { display: flex; }
+.le-hint {
+  position: absolute; left: 16px; top: 66px; max-width: min(520px, calc(100% - 32px)); margin: 0; pointer-events: none;
+  padding: 8px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.92); box-shadow: var(--shadow-float);
+  font: 400 13px/1.4 var(--font-body); color: var(--ink-soft);
+}
+.le-panel h1 { font-size: 26px; }
+.le-hint-inline { display: none; margin: 4px 0 0; font: 400 14px/1.45 var(--font-body); color: var(--ink-soft); }
+.le-issues, .le-shapes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.le-issues { gap: 6px; max-height: 340px; overflow-y: auto; }
+.le-issue {
+  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; text-align: left;
+  padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); cursor: pointer;
+  font: 400 13px/1.4 var(--font-body); color: var(--ink);
+}
+.le-issue:hover { background: var(--mist); }
+.le-issue[aria-pressed="true"] { border-color: var(--ink); }
+.le-chip {
+  display: inline-block; padding: 3px 7px; border-radius: 5px; font: 500 10.5px/1.2 var(--font-mono);
+  letter-spacing: 0.05em; text-transform: uppercase; color: var(--paper); white-space: nowrap;
+}
+.le-chip.le-error { background: var(--bad); }
+.le-chip.le-warning { background: var(--warn); }
+.le-msg { overflow-wrap: anywhere; }
+.le-empty { margin: 0; font: 400 14px/1.5 var(--font-body); color: var(--ink-soft); }
+.le-shapes li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.le-shape {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 4px 10px;
+  padding: 9px 4px; border: 0; background: none; cursor: pointer; text-align: left; color: var(--ink);
+}
+.le-shapes li.is-selected { background: var(--mist); }
+.le-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.le-dot.le-error { background: var(--bad); }
+.le-dot.le-warning { background: var(--warn); }
+.le-name { font: 600 14px/1.2 var(--font-body); white-space: nowrap; }
+.le-meta { font: 500 11.5px/1.3 var(--font-mono); color: var(--dim); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.le-x {
+  flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; cursor: pointer;
+  font: 400 20px/1 var(--font-body); color: var(--dim);
+}
+.le-x:hover { background: var(--mist-hover); color: var(--bad); }
+.le-width { display: flex; align-items: center; justify-content: space-between; gap: 12px; font: 400 14px/1.3 var(--font-body); }
+.le-width select { min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--paper); font: 500 13px/1 var(--font-mono); }
+.le-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.le-actions button {
+  min-height: 36px; padding: 0 12px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--paper);
+  color: var(--ink); font: 600 12.5px/1 var(--font-body); cursor: pointer;
+}
+.le-actions button:hover:not(:disabled) { background: var(--mist); }
+.le-actions button:disabled { opacity: 0.4; cursor: default; }
+.le-message { margin: 0; font: 500 12.5px/1.4 var(--font-mono); color: var(--ink-soft); }
+.le-details { font: 400 14px/1.5 var(--font-body); color: var(--ink-soft); }
+.le-details summary { cursor: pointer; font-weight: 600; color: var(--ink); }
+.le-details ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+@media (max-width: 700px) {
+  .le-hint { display: none; } /* on a phone the map is small: the hint moves into the panel */
+  .le-hint-inline { display: block; }
+  .le-toggle { min-height: 34px; padding: 0 12px; font-size: 12px; }
+}
+
 @media (max-width: 700px) {
   .rp-charts { grid-template-columns: 1fr; }
   .rp-chart-label > span { display: inline; }

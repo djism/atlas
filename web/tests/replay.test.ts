@@ -49,9 +49,10 @@ test("a drive is checked for consistent lengths and file sizes", () => {
 });
 
 test("links: frame and drive round trip; bad values fall back", () => {
-  assert.deepEqual(parseReplayQuery(replayQuery("04", 120)), { seq: "04", frame: 120 });
-  assert.deepEqual(parseReplayQuery("?seq=99&frame=-3"), { seq: "07", frame: null });
-  assert.deepEqual(parseReplayQuery("?frame=12abc"), { seq: "07", frame: null });
+  assert.deepEqual(parseReplayQuery(replayQuery("04", 120)), { seq: "04", frame: 120, edit: false });
+  assert.deepEqual(parseReplayQuery(replayQuery("07", 9, true)), { seq: "07", frame: 9, edit: true });
+  assert.deepEqual(parseReplayQuery("?seq=99&frame=-3&edit=yes"), { seq: "07", frame: null, edit: false });
+  assert.deepEqual(parseReplayQuery("?frame=12abc"), { seq: "07", frame: null, edit: false });
   assert.equal(clampFrame(5000, 1101), 1100);
   assert.equal(clampFrame(-2, 1101), 0);
 });

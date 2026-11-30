@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { carPoses, MapIndex } from "../lib/lanes";
 import {
   chartPoints, checkReplay, clampFrame, decodePoints, describeFrame, frameAtX, notableFrames, parseReplayQuery,
   replayQuery, SEQUENCES, type ReplayFrames, type Seq,
 } from "../lib/replay";
+import { useLaneEditor } from "./LaneEditor";
 import { ReplayView, type CameraMode, type Layers } from "./ReplayView";
 
 interface Drive { frames: ReplayFrames; map: Float32Array; scans: ArrayBuffer }
@@ -56,8 +58,10 @@ export function ReplayApp() {
   const [mode, setMode] = useState<CameraMode>("chase");
   const [layers, setLayers] = useState<Layers>({ map: true, scan: true, truth: true, kiss: false });
   const [viewError, setViewError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(initial.edit);
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<ReplayView | null>(null);
+  const [viewReady, setViewReady] = useState<ReplayView | null>(null);
   const wantFrame = useRef<number | null>(initial.frame);
 
   // The 3D view lives as long as the page.
@@ -65,6 +69,7 @@ export function ReplayApp() {
     if (!host.current) return;
     try {
       view.current = new ReplayView(host.current);
+      setViewReady(view.current);
     } catch (e) {
       setViewError(`The 3D view needs WebGL, which this browser did not provide (${(e as Error).message}).`);
     }
@@ -92,12 +97,22 @@ export function ReplayApp() {
   useEffect(() => { view.current?.setMode(mode); }, [mode]);
   useEffect(() => { view.current?.setLayers(layers); }, [layers]);
 
-  // Keep the address shareable: ?seq=07&frame=476.
+  // The map as the lane checks see it: indexed, with the car's own swept space cleared.
+  const mapIndex = useMemo(() => {
+    if (!drive) return null;
+    const m = new MapIndex(drive.map);
+    m.clearSweptVolume(carPoses(drive.frames.atlasPose));
+    return m;
+  }, [drive]);
+  const editor = useLaneEditor({ view: viewReady, host: host.current, seq, frames: drive?.frames ?? null, map: mapIndex, active: editing && !!drive });
+  useEffect(() => { if (editing) setPlaying(false); }, [editing]);
+
+  // Keep the address shareable: ?seq=07&frame=476 (&edit=1 in the lane editor).
   useEffect(() => {
     if (!drive) return;
-    const t = setTimeout(() => window.history.replaceState(null, "", replayQuery(seq, frame)), 250);
+    const t = setTimeout(() => window.history.replaceState(null, "", replayQuery(seq, frame, editing)), 250);
     return () => clearTimeout(t);
-  }, [drive, seq, frame]);
+  }, [drive, seq, frame, editing]);
 
   // Playback at the recorded rate (about 10 scans a second) times the speed.
   useEffect(() => {
@@ -189,14 +204,22 @@ export function ReplayApp() {
             <>
               <div className="rp-overlay rp-top">
                 <span className="pill mono" data-testid="frame-stamp">Frame {frame} / {n - 1} · {fmt(f!.time[frame], 1)} s</span>
-                <div className="seg" role="group" aria-label="Camera">
-                  {(["chase", "top", "orbit"] as const).map((m) => (
-                    <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
-                      {m === "chase" ? "Chase" : m === "top" ? "Top" : "Free orbit"}
-                    </button>
-                  ))}
+                <div className="rp-top-right">
+                  {editing ? editor.toolbar : (
+                    <div className="seg" role="group" aria-label="Camera">
+                      {(["chase", "top", "orbit"] as const).map((m) => (
+                        <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>
+                          {m === "chase" ? "Chase" : m === "top" ? "Top" : "Free orbit"}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button type="button" className={`le-toggle${editing ? " is-on" : ""}`} aria-pressed={editing} onClick={() => setEditing((v) => !v)}>
+                    {editing ? "Done editing" : "Edit lanes"}
+                  </button>
                 </div>
               </div>
+              {editing && <p className="le-hint">{editor.hint}</p>}
               <div className="rp-overlay rp-bottom">
                 {([["map", "Atlas's map", "rp-sw-map"], ["scan", "This scan", "rp-sw-scan"], ["truth", "True path", "rp-sw-truth"],
                   ["kiss", "KISS-ICP path", "rp-sw-kiss"]] as const).map(([k, label, sw]) => (
@@ -211,7 +234,7 @@ export function ReplayApp() {
           )}
         </section>
 
-        <aside className="rp-side" aria-label="Frame details">
+        {editing && drive ? editor.panel : <aside className="rp-side" aria-label="Frame details">
           {f ? (
             <>
               <div className="rp-frame-head">
@@ -246,7 +269,7 @@ export function ReplayApp() {
           ) : (
             <p className="rp-note">The frame details appear when the recording has loaded.</p>
           )}
-        </aside>
+        </aside>}
       </main>
 
       <section className="rp-timeline wrap" aria-label="Timeline">
