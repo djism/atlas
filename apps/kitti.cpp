@@ -19,7 +19,7 @@
 //       Verifies each loop candidate (and a decoy for each) with ICP; grades against the answer key.
 //   atlas_kitti close-loops <odometry_dir> <seq> <estimate.txt> <loops.txt>
 //       Pose-graph loop closure with verified loops; scores before/after; saves results/atlas_<seq>_slam.txt.
-//   atlas_kitti export-replay <velodyne_dir> <estimate.txt> <out_dir> [scan_points=1000] [map_voxel=0.4] [map_range=50]
+//   atlas_kitti export-replay <velodyne_dir> <estimate.txt> <out_dir> [scan_points=1000] [map_voxel=0.4] [map_range=50] [min_range=3]
 //       Point data for the web replay explorer (see docs/replay.md): map.bin, Atlas's map built from
 //       its OWN estimated poses; scans.bin, a thinned copy of every scan in its sensor frame.
 // odometry_dir is .../odometry/dataset (poses/, sequences/); velodyne_dir holds 0000000000.bin ...
@@ -662,7 +662,9 @@ int exportReplayCommand(int argc, char** argv) {
     const std::vector<Pose3D> estimate = readKittiPoses(argv[3]);
     const std::string out = argv[4];
     std::size_t scan_points = 1000;
-    double voxel = 0.4, range = 50;
+    // min_range: KITTI's Velodyne sees the car's own roof and hood 1.5-3 m
+    // away; without this cut every scan leaves a trail of car body in the map.
+    double voxel = 0.4, range = 50, min_range = 3;
     for (int i = 5; i < argc; ++i) {
         const std::string arg = argv[i];
         const auto eq = arg.find('=');
@@ -670,9 +672,10 @@ int exportReplayCommand(int argc, char** argv) {
         if (key == "scan_points") scan_points = std::stoul(value);
         else if (key == "map_voxel") voxel = std::stod(value);
         else if (key == "map_range") range = std::stod(value);
+        else if (key == "min_range") min_range = std::stod(value);
         else throw std::runtime_error("unknown key " + arg);
     }
-    if (scan_points == 0 || !(voxel > 0) || !(range > 0)) throw std::runtime_error("bad export parameters");
+    if (scan_points == 0 || !(voxel > 0) || !(range > min_range) || !(min_range >= 0)) throw std::runtime_error("bad export parameters");
     std::unordered_set<std::uint64_t> filled;
     std::vector<unsigned char> map_bytes, scan_bytes;
     const auto cell = [&](double v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / voxel)) + (1 << 20)) & 0x1fffff; };
@@ -680,8 +683,10 @@ int exportReplayCommand(int argc, char** argv) {
         const std::vector<Point3D> points = correctKittiScan(readKittiScan(kittiScanPath(dir, i)).points);
         std::vector<Point3D> near;
         near.reserve(points.size());
-        for (const Point3D& p : points)
-            if (std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z) <= range) near.push_back(p);
+        for (const Point3D& p : points) {
+            const double r = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+            if (r >= min_range && r <= range) near.push_back(p);
+        }
         if (near.empty()) throw std::runtime_error("scan " + std::to_string(i) + " has no points in range");
         for (const Point3D& p : near) {
             const Point3D w = transformPoint3D(p, estimate[i]);
@@ -701,8 +706,8 @@ int exportReplayCommand(int argc, char** argv) {
     }
     writeBytes(out + "/map.bin", map_bytes);
     writeBytes(out + "/scans.bin", scan_bytes);
-    std::printf("{\"frames\":%zu,\"scan_points\":%zu,\"map_points\":%zu,\"map_voxel\":%g,\"map_range\":%g}\n",
-                estimate.size(), scan_points, map_bytes.size() / 6, voxel, range);
+    std::printf("{\"frames\":%zu,\"scan_points\":%zu,\"map_points\":%zu,\"map_voxel\":%g,\"map_range\":%g,\"min_range\":%g}\n",
+                estimate.size(), scan_points, map_bytes.size() / 6, voxel, range, min_range);
     return EXIT_SUCCESS;
 }
 
@@ -765,6 +770,6 @@ int main(int argc, char** argv) {
                  "  atlas_kitti loops <odometry_dir> <seq> <estimate.txt> [keyframe_m=5 radius_m=10 min_gap_m=50]\n"
                  "  atlas_kitti verify-loops <odometry_dir> <seq> <velodyne_dir> <estimate.txt> [radius_m=10 half_window=10]\n"
                  "  atlas_kitti close-loops <odometry_dir> <seq> <estimate.txt> <loops.txt>\n"
-                 "  atlas_kitti export-replay <velodyne_dir> <estimate.txt> <out_dir> [scan_points=1000 map_voxel=0.4 map_range=50]\n";
+                 "  atlas_kitti export-replay <velodyne_dir> <estimate.txt> <out_dir> [scan_points=1000 map_voxel=0.4 map_range=50 min_range=3]\n";
     return EXIT_FAILURE;
 }

@@ -68,6 +68,7 @@ def main():
         "mapPoints": meta["map_points"],
         "mapVoxel": meta["map_voxel"],
         "mapRange": meta["map_range"],
+        "mapMinRange": meta.get("min_range", 0),  # nearer points (the car's own body) are left out
         "time": [r(t, 2) for t in times],
         # Atlas's estimate: row-major 3x4 [R | t] per frame (scans are drawn with it).
         "atlasPose": [[r(v, 5) if j % 4 != 3 else r(v, 3) for j, v in enumerate(sum((row for row in p[:3]), []))]

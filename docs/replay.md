@@ -51,9 +51,16 @@ the earlier runs.
 
 | File | Content | Size (07 / 04) |
 | --- | --- | --- |
-| `map.bin` | int16 x, y, z in decimeters, scan 0's Velodyne frame; one point per 0.5 m cube from every KITTI-corrected scan within 50 m, placed with Atlas's estimated pose | 2.2 / 1.6 MB |
-| `scans.bin` | int16 x, y, z in centimeters, each scan in its own sensor frame, thinned to exactly 640 points (every k-th within 50 m); frame i starts at byte i x 640 x 6 | 4.2 / 1.0 MB |
+| `map.bin` | int16 x, y, z in decimeters, scan 0's Velodyne frame; one point per 0.5 m cube from every KITTI-corrected scan between 3 and 50 m, placed with Atlas's estimated pose | 2.2 / 1.6 MB |
+| `scans.bin` | int16 x, y, z in centimeters, each scan in its own sensor frame, thinned to exactly 640 points (every k-th between 3 and 50 m); frame i starts at byte i x 640 x 6 | 4.2 / 1.0 MB |
 | `frames.json` | per frame: time, Atlas pose (3x4), true and KISS-ICP positions, step errors, drift, true speed and turn, and the engine's own log (iterations, pairs, source points, adaptive threshold, ms, map size) | 230 / 55 kB |
+
+Points nearer than 3 m (`min_range=3`, the default since 2026-11-29) are
+left out: they are the recording car's own roof and hood, about 2.6 % of each
+scan, and before the cut every scan left a trail of car body along the driven
+lane in the map. The lane editor's map check found it (docs/lane-editor.md).
+Regenerating changed only the points (sequence 07: 373,319 -> 368,235 map
+points); poses and every per-frame number in frames.json are unchanged.
 
 All little-endian. The page checks lengths and file sizes before drawing
 (`checkReplay`) and says so if they disagree. About 9.8 MB is committed in
