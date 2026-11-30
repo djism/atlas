@@ -113,6 +113,11 @@ failed in every seed.
 "Real data" section shows the recorded KITTI results (paths, table, per-stretch
 errors), labeled as recorded, not live, and links into the **replay explorer**
 (https://djism.github.io/atlas/replay/), which steps through those drives scan by scan.
+Its **lane editor** (Edit lanes) lets you draw and edit lanes and areas on the LiDAR map
+and checks them live: broken or self-crossing shapes, overlaps, almost-connected lanes,
+turns tighter than a car can drive, and lanes with something in them according to the
+map, after clearing the space the recording car itself drove through
+([lane editor](docs/lane-editor.md)).
 
 `web/` is an interactive site where the same C++ engine, compiled to WebAssembly,
 simulates the LiDAR, builds a map, localizes the robot against it, matches scans,
@@ -227,6 +232,10 @@ commits or schedule unattended pushes.
 - [ ] **Phase 6 (started):** loop closure: pose graph, keyframes, loop candidates, geometric
       verification. Held-out sequence 07: position error 1.13 -> 0.81 m RMS, end error 0.80 ->
       0.11 m. See [SLAM](docs/slam.md)
+- [x] **Lane editor** on the replay explorer: draw and edit lanes and areas on the LiDAR
+      map, with live geometric and map checks (13 unit tests, one browser test). Building
+      it found the recording car's own body in the replay map (now cut at 3 m). See
+      [lane editor](docs/lane-editor.md)
 - [ ] **Later:** a separate planner module,
       street-car and warehouse-robot scenarios, challenge mode
 

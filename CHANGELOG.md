@@ -163,6 +163,20 @@
   verified loops, weights from sequence 04's measured drift. Sequence 07:
   position error 1.13 -> 0.81 m RMS, end error 0.80 -> 0.11 m; sequence 04
   unchanged.
+- Lane editor in the replay explorer (**Edit lanes**, `?edit=1`): draw lanes
+  (centerline + width, ends snap together) and areas on the LiDAR map; drag,
+  insert and delete points; undo/redo; JSON export/import; saved in the
+  browser; example with three planted mistakes. Checks in
+  `web/src/lib/lanes.ts`: too few points, duplicate points, self-crossing,
+  no area, doubling back, overlapping or nested areas, overlapping unconnected
+  lanes, almost-connected lanes, crossing lanes, lane width, turn radius, and
+  against the map: structure inside a lane and stretches off the map.
+  `MapIndex.clearSweptVolume()` clears map points inside the space the
+  recording car drove through (moving traffic). docs/lane-editor.md.
+- **Fixed:** the replay map contained the recording car's own roof and hood
+  (about 2.6 % of each scan). `atlas_kitti export-replay` has `min_range`
+  (default 3 m); replay data regenerated (poses and per-frame numbers
+  unchanged). frames.json has `mapMinRange`.
 
 ## 0.1.0 — 2026-11-04
 

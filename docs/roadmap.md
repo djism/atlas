@@ -199,6 +199,10 @@ online operation, more loop data.
 - More scenarios: **street car** (parked cars, pedestrians as moving obstacles) and
   **warehouse robot** (shelves, repetitive aisles that stress localization).
 - Challenge mode: visitors try to break localization; leaderboard of failure cases.
+- Done 2026-11-29: a lane editor on the replay explorer (draw and edit lanes
+  and areas on the LiDAR map, live geometric and map checks; docs/lane-editor.md).
+  Next for it: build the replay map from loop-closed poses, ray-traced
+  free-space carving, a stored lane graph.
 
 ## Product quality bar (applies to every shipped view)
 

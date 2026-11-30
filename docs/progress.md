@@ -867,3 +867,60 @@ loop edges) tested with the wrong-loop case.
 - Verification and result:
 - Current limitation:
 - Next smallest step:
+
+## 2026-11-29 — lane editor and map checks on the replay explorer
+
+### Implemented
+
+- **Edit lanes** on the replay explorer (`?edit=1`): a top-down camera that
+  pans and zooms but never rotates; tools Select / Draw lane / Draw area;
+  dragging points, inserting at midpoints, moving shapes, deleting; lane ends
+  snap onto other lanes' ends; undo/redo; JSON export/import; saved per drive
+  in the browser; an example with three planted mistakes.
+- `web/src/lib/lanes.ts` (pure TypeScript): segment intersection, polygon
+  area and inside test, polyline distance, sampling, Douglas-Peucker,
+  offsetting; `validateShapes()` with 13 checks (docs/lane-editor.md);
+  `MapIndex` (2 m cells, road height as a low percentile, neighbor queries,
+  `clearSweptVolume()` for moving traffic).
+- `web/src/replay/LaneLayer.ts` (Three.js: lane strips with edges, dashed
+  centerline and direction chevrons, areas, handles, issue rings) and
+  `LaneEditor.tsx` (state, pointer and keys, panel).
+- `atlas_kitti export-replay ... min_range=3`; replay data regenerated.
+
+### What I learned
+
+- The first map check flagged the lane the car had just driven. The map had
+  the car's own roof and hood in it, 2.6 % of every scan, a trail along the
+  whole drive. A tool that checks shapes against data checks the data too.
+- A map built from every scan keeps moving traffic. Space the recording car
+  later occupied was empty, so anything recorded there moved: clearing that
+  box took the driven lane on 07 from peaks of 248-278 points per 4 m to
+  mostly 0-60. Parked cars and oncoming traffic look alike to this test.
+- Where 07's loop returns to its start, the odometry map shows the street
+  twice (0.8-2 m drift): the first pass's parked cars land in the second
+  pass's lane. Loop closure fixes the poses; the replay map does not use them
+  yet.
+- Connected lanes are close on purpose. "Skip 8 m around a connection" was
+  arbitrary; "never compare connected lanes for side overlap" is a rule.
+
+### Validation
+
+- `npm test`: 40 tests pass (13 new for lanes). Four mutations caught (1, 1,
+  2 and 5 failures).
+- Browser smoke suite with software WebGL (`SMOKE_NO_GPU=1`): 10/10 pass,
+  including the new lane editor test (drag fixes the gap and it snaps
+  exactly; undo/redo; draw lane; self-crossing area flagged; reload keeps
+  shapes; no console errors). Screenshots checked at 1440 x 900 and 390 x 844.
+- C++ build and tests pass; frames.json differs from before only in
+  `mapPoints` and the new `mapMinRange`.
+
+### Limits
+
+Geometry and widths only, no lane graph, boundaries or rules; odometry map
+with its drift; carving by the car's footprint only; one browser, no sharing;
+checks in TypeScript, not the C++ engine.
+
+### Next step
+
+Build the replay map from the loop-closed poses and see the doubled street
+at the end of sequence 07 disappear from the lane check.
